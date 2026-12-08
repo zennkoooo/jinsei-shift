@@ -847,8 +847,21 @@ function paintCell(el){
   if (el.getAttribute("data-kind") !== painting.kind) return;
   if (el.getAttribute("data-staff") !== painting.staffId) return;
   var slot = Number(el.getAttribute("data-slot"));
-  if (painting.mode === "fill") painting.set[slot] = true; else delete painting.set[slot];
-  el.classList.toggle(painting.kind === "req" ? "on-req" : "on-dec", painting.mode === "fill");
+  /* pointermoveは点サンプルのため、速いドラッグでは間のマスが飛ぶ。前回位置から今回位置までを補間して連続させる */
+  var lo = painting.lastSlot == null ? slot : Math.min(painting.lastSlot, slot);
+  var hi = painting.lastSlot == null ? slot : Math.max(painting.lastSlot, slot);
+  for (var s = lo; s <= hi; s++){
+    if (painting.mode === "fill") painting.set[s] = true; else delete painting.set[s];
+  }
+  painting.lastSlot = slot;
+  var cls = painting.kind === "req" ? "on-req" : "on-dec";
+  var cells = el.parentNode.children;
+  for (var i = 0; i < cells.length; i++){
+    var cs = cells[i].getAttribute ? cells[i].getAttribute("data-slot") : null;
+    if (cs === null) continue;
+    var n = Number(cs);
+    if (n >= lo && n <= hi) cells[i].classList.toggle(cls, painting.mode === "fill");
+  }
 }
 function beginPaint(ev){
   var el = ev.target;
@@ -862,7 +875,7 @@ function beginPaint(ev){
   var ranges = e ? (kind === "req" ? e.req : e.dec) : [];
   var set = rangesToSet(ranges);
   var slot = Number(el.getAttribute("data-slot"));
-  painting = { kind: kind, staffId: staffId, mode: set[slot] ? "erase" : "fill", set: set, drag: true };
+  painting = { kind: kind, staffId: staffId, mode: set[slot] ? "erase" : "fill", set: set, drag: true, lastSlot: null };
   paintCell(el);
   ev.preventDefault();
 }
@@ -1374,7 +1387,7 @@ function renderSyncStatus(){
   if (!syncCfg || syncStatusKind === "off"){ setSyncStatus("同期：未設定（この端末内に保存）"); return; }
   if (syncStatusKind === "ok") setSyncStatus("同期済み", "ok");
   else if (syncStatusKind === "error") setSyncStatus("同期エラー（この端末には保存済み）", "err");
-  else if (syncStatusKind === "saving") setSyncStatus("同��中…");
+  else if (syncStatusKind === "saving") setSyncStatus("同期中…");
   else setSyncStatus("接続中…");
 }
 function sha256Hex(text){
@@ -1422,10 +1435,17 @@ function fetchRemote(){
   }).then(function(data){
     var remote = normalizeRemote(data);
     if (remote){
+      /* 後勝ち：この端末のデータの方が新しければ、古いリモートで上書きしない。
+         falseを返すと呼び出し側がローカルをリモートへ保存する */
+      var remoteAt = typeof remote._updatedAt === "number" ? remote._updatedAt : 0;
+      var localAt = typeof state._updatedAt === "number" ? state._updatedAt : 0;
+      if (remoteAt < localAt) return false;
       state = remote;
       if (typeof state._updatedAt !== "number") state._updatedAt = Date.now();
       saveLocal();
       pendingDirect = {};
+      undoStack = [];   /* 採用前の状態へのアンドゥで共有データを巻き戻さないため */
+      refreshUndo();
       renderAll();
       return true;
     }
@@ -1489,7 +1509,7 @@ document.getElementById("sbConnect").addEventListener("click", function(){
     if (adopted){
       syncStatusKind = "ok";
       renderSyncStatus();
-      sbSay("接続しました。共有データ��読み込みました。", "ok");
+      sbSay("接続しました。共有データを読み込みました。", "ok");
     } else {
       /* リモートが空なら、この端末のデータを共有側へ上げる */
       return pushRemote().then(function(ok){
