@@ -271,6 +271,54 @@
   .type-select{ font-weight:600; }
   .type-select.is-off{ color:var(--err); border-color:var(--err); }
 
+  /* ---------- 人単位入力（希望） ---------- */
+  .req-person-only{ display:none; }
+  body[data-reqmode="person"] .req-person-only{ display:block; }
+  body[data-reqmode="person"] .req-day-only{ display:none; }
+  .p-staff-list{ display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px; }
+  .p-chip{
+    border:1px solid var(--line-strong); background:var(--surface); color:var(--ink);
+    border-radius:999px; padding:6px 12px; font-weight:600; min-height:36px;
+    display:inline-flex; gap:8px; align-items:baseline;
+  }
+  .p-chip .st{ font-size:11.5px; font-weight:700; color:var(--ink-2); }
+  .p-chip .st.done{ color:var(--ok); }
+  .p-chip.active{ background:var(--accent); border-color:var(--accent); color:var(--accent-ink); }
+  .p-chip.active .st{ color:inherit; opacity:.85; }
+  .p-nav{ display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:10px; }
+  .p-nav .p-who{ font-size:17px; font-weight:700; }
+  .p-nav .p-count{ font-size:13px; color:var(--ink-2); }
+  .p-nav .spacer{ flex:1; }
+  .p-day{ border:1px solid var(--line); border-radius:8px; padding:8px 10px 10px; margin-bottom:10px; }
+  .p-day.today{ border-color:var(--accent); }
+  .p-day-head{ display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; margin-bottom:4px; }
+  .p-date{ font-weight:700; font-size:15px; }
+  .p-date.sat{ color:#2b5fb3; } .p-date.sun{ color:#c0281c; }
+  @media (prefers-color-scheme: dark){ .p-date.sat{ color:#7fa8e8; } .p-date.sun{ color:#e88a80; } }
+  .p-date .today-tag{ font-size:12px; color:var(--accent); }
+  .p-summary{ font-size:13px; color:var(--ink-2); }
+  .p-day-head select{
+    border:1px solid var(--line-strong); background:var(--surface); border-radius:6px; padding:4px 2px; font-size:14px;
+  }
+  .p-hours{ display:flex; position:relative; height:14px; }
+  .p-hour{ flex:1 1 0; min-width:0; font-size:9.5px; color:var(--ink-2); line-height:14px; }
+  .p-hour-end{ position:absolute; right:0; top:0; font-size:9.5px; color:var(--ink-2); line-height:14px; }
+  .p-cells{ display:flex; touch-action:pan-x pan-y; }
+  body.paint-on .p-cells{ touch-action:none; }
+  .p-cell{
+    flex:1 1 0; min-width:0; height:26px;
+    border-right:1px solid var(--line); border-top:1px solid var(--line); border-bottom:1px solid var(--line);
+    background:var(--surface);
+  }
+  .p-cell:first-child{ border-left:1px solid var(--line); }
+  .p-cell.thick-l{ border-left:2px solid var(--line-strong); }
+  .p-cell.on-req{ background:var(--req-fill); }
+  .p-cells.off .p-cell{ background:var(--surface-2); }
+  .p-direct{ display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; margin-top:8px; }
+  .p-direct select{
+    border:1px solid var(--line-strong); background:var(--surface); border-radius:6px; padding:4px 2px; font-size:14px;
+  }
+
   /* ---------- preview ---------- */
   .preview-box{ background:#fff; border:1px solid var(--line-strong); border-radius:8px; padding:8px; }
   .preview-box img{ display:block; width:100%; height:auto; }
@@ -355,17 +403,22 @@
       <section class="panel panel-req" aria-label="シフト希望">
         <div class="panel-head">
           <h2>シフト希望</h2>
-          <span class="sub" id="reqDayLabel" style="margin:0"></span>
+          <span class="sub req-day-only" id="reqDayLabel" style="margin:0"></span>
+          <span class="seg" id="reqModeSeg" role="group" aria-label="希望の入力単位">
+            <button type="button" data-reqmode="day" class="active">日単位</button><button type="button" data-reqmode="person">人単位</button>
+          </span>
           <span class="spacer"></span>
-          <span class="seg-label">マス</span>
-          <span class="seg" data-for="req" role="group" aria-label="マスの大きさ（希望）">
+          <span class="seg-label req-day-only">マス</span>
+          <span class="seg req-day-only" data-for="req" role="group" aria-label="マスの大きさ（希望）">
             <button type="button" data-size="s">小</button><button type="button" data-size="m" class="active">中</button><button type="button" data-size="l">大</button>
           </span>
           <button type="button" class="btn small undo-btn" disabled>↩ 1つ戻す</button>
-          <button type="button" class="btn small prev-copy-btn" data-kind="req">前日をコピー</button>
+          <button type="button" class="btn small prev-copy-btn req-day-only" data-kind="req">前日をコピー</button>
         </div>
-        <p class="sub">マスをタップ／ドラッグで塗ります。氏名をタップすると、その人の直接入力が開きます。</p>
+        <p class="sub req-day-only">マスをタップ／ドラッグで塗ります。氏名をタップすると、その人の直接入力が開きます。</p>
+        <p class="sub req-person-only">スタッフを選ぶと、その人の7日分（表示中の週）の希望をまとめて入力できます。各日の帯をタップ／ドラッグで塗るか、区間1・区間2の時刻を直接入力してください。</p>
         <div id="reqEditor"></div>
+        <div id="personEditor" style="display:none"></div>
       </section>
 
       <!-- 決定エディタ -->
@@ -497,7 +550,9 @@ var ui = {
   paint: false,         // タッチ用「塗るモード」
   sizeReq: "m",         // マスサイズ: s | m | l
   sizeDec: "m",
-  selStaff: ""          // 直接入力で選択中のスタッフID
+  selStaff: "",         // 直接入力で選択中のスタッフID
+  reqMode: "day",       // 希望の入力単位: day | person
+  personId: ""          // 人単位入力で選択中のスタッフID
 };
 
 /* ---------------- 日付ユーティリティ ---------------- */
@@ -599,6 +654,8 @@ function loadLocal(){
       if (u.sizeReq) ui.sizeReq = u.sizeReq;
       if (u.sizeDec) ui.sizeDec = u.sizeDec;
       if (u.selStaff) ui.selStaff = u.selStaff;
+      if (u.reqMode === "person" || u.reqMode === "day") ui.reqMode = u.reqMode;
+      if (u.personId) ui.personId = u.personId;
     }
   } catch (e) {}
 }
@@ -786,7 +843,15 @@ function directHTML(kind){
 }
 function renderEditors(){
   document.getElementById("reqDayLabel").textContent = dateLabel(ui.dateISO);
-  document.getElementById("reqEditor").innerHTML = gridHTML("req");
+  var person = ui.reqMode === "person";
+  document.body.setAttribute("data-reqmode", person ? "person" : "day");
+  var modeBtns = document.querySelectorAll("#reqModeSeg button");
+  for (var i = 0; i < modeBtns.length; i++)
+    modeBtns[i].classList.toggle("active", modeBtns[i].getAttribute("data-reqmode") === ui.reqMode);
+  document.getElementById("reqEditor").style.display = person ? "none" : "";
+  document.getElementById("personEditor").style.display = person ? "" : "none";
+  if (person) renderPersonEditor();
+  else document.getElementById("reqEditor").innerHTML = gridHTML("req");
   document.getElementById("decEditor").innerHTML = gridHTML("dec");
 }
 
@@ -1222,6 +1287,233 @@ document.getElementById("staffList").addEventListener("change", function(ev){
   state.staff[ui.storeId].forEach(function(p){ if (p.id === staffId) p.name = name; });
   markDirty(); renderEditors(); drawPreview();
 });
+</script>
+<script>
+"use strict";
+/* ---------------- 人単位入力（希望のみ） ----------------
+   スタッフを1人選び、表示中の週の7日分の希望をまとめて入力する。
+   書き込むデータは日単位と同じ entries[store][date][staff] の { t, req } で、
+   日単位表示・決定へのコピーにもそのまま反映される。 */
+function pKey(dateISO, staffId){ return ui.storeId + "|" + dateISO + "|reqP|" + staffId; }
+function personWeekISOs(){
+  var start = fromISO(ui.weekStartISO);
+  var days = [];
+  for (var i = 0; i < 7; i++) days.push(toISO(addDays(start, i)));
+  return days;
+}
+function personDoneCount(staffId){
+  var n = 0;
+  personWeekISOs().forEach(function(iso){
+    var e = peekEntry(ui.storeId, iso, staffId);
+    if (e && (e.t === "off" || (e.req && e.req.length))) n++;
+  });
+  return n;
+}
+function personDayHTML(person, iso){
+  var e = peekEntry(ui.storeId, iso, person.id);
+  var ranges = e ? e.req : [];
+  var set = rangesToSet(ranges);
+  var isOff = e && e.t === "off";
+  var d = fromISO(iso);
+  var dow = d.getDay();
+  var isToday = iso === toISO(new Date());
+  var t = e ? e.t : "none";
+  var html = '<div class="p-day' + (isToday ? " today" : "") + '" data-date="' + iso + '">';
+  html += '<div class="p-day-head">' +
+    '<span class="p-date' + (dow === 6 ? " sat" : dow === 0 ? " sun" : "") + '">' +
+    (d.getMonth() + 1) + "/" + d.getDate() + "（" + DOW[dow] + "）" +
+    (isToday ? ' <span class="today-tag">今日</span>' : "") + "</span>" +
+    '<select class="type-select' + (t === "off" ? " is-off" : "") + '" data-role="type" aria-label="希望種別">' +
+    '<option value="none"' + (t === "none" ? " selected" : "") + ">未入力</option>" +
+    '<option value="work"' + (t === "work" ? " selected" : "") + ">出勤希望</option>" +
+    '<option value="off"' + (t === "off" ? " selected" : "") + ">休み希望</option></select>" +
+    '<span class="p-summary">' + esc(rangesSummary("req", e, ranges)) + "</span>" +
+    '<span class="spacer" style="flex:1"></span>' +
+    '<button type="button" class="btn small" data-act="p-clear">クリア</button>' +
+    "</div>";
+  /* 時刻ラベル行 */
+  html += '<div class="p-hours">';
+  for (var c = 0; c < SLOT_COUNT; c++){
+    html += '<span class="p-hour">' + (c % 2 === 0 ? (START_HOUR + c / 2) : "") + "</span>";
+  }
+  html += '<span class="p-hour-end">' + (START_HOUR + SLOT_COUNT / 2) + "</span></div>";
+  /* 30分マスの細い帯 */
+  html += '<div class="p-cells' + (isOff ? " off" : "") + '">';
+  for (var c2 = 0; c2 < SLOT_COUNT; c2++){
+    html += '<div class="p-cell' + (c2 % 6 === 0 && c2 > 0 ? " thick-l" : "") + (set[c2] ? " on-req" : "") +
+      '" data-date="' + iso + '" data-slot="' + c2 + '"></div>';
+  }
+  html += "</div>";
+  /* 時刻の直接入力（区間1・区間2） */
+  var r1 = ranges[0] || null, r2 = ranges[1] || null;
+  var pend = pendingDirect[pKey(iso, person.id)];
+  if (pend){
+    r1 = (pend[0][0] !== "" || pend[0][1] !== "") ? [pend[0][0], pend[0][1]] : null;
+    r2 = (pend[1][0] !== "" || pend[1][1] !== "") ? [pend[1][0], pend[1][1]] : null;
+  }
+  html += '<div class="p-direct">';
+  for (var k = 0; k < 2; k++){
+    var r = k === 0 ? r1 : r2;
+    html += '<span class="d-group"><span class="tag">区間' + (k + 1) + "</span>" +
+      '<select data-role="start" data-idx="' + k + '" aria-label="開始時刻">' + timeOptions(r ? r[0] : null) + "</select>" +
+      '<span class="tilde">〜</span>' +
+      '<select data-role="end" data-idx="' + k + '" aria-label="終了時刻">' + timeOptions(r ? r[1] : null) + "</select></span>";
+  }
+  html += "</div></div>";
+  return html;
+}
+function renderPersonEditor(){
+  var box = document.getElementById("personEditor");
+  var staff = currentStaff();
+  if (!staff.length){
+    box.innerHTML = '<div class="empty-note">名簿が空です。「スタッフ名簿」から追加してください。</div>';
+    return;
+  }
+  if (!staff.some(function(p){ return p.id === ui.personId; })) ui.personId = staff[0].id;
+  var idx = 0;
+  staff.forEach(function(p, i){ if (p.id === ui.personId) idx = i; });
+  var person = staff[idx];
+  var html = '<div class="p-staff-list" role="tablist" aria-label="スタッフ選択">';
+  staff.forEach(function(p){
+    var n = personDoneCount(p.id);
+    var st = n === 0 ? "未入力" : n === 7 ? "全日入力済" : n + "/7日 入力済";
+    html += '<button type="button" class="p-chip' + (p.id === ui.personId ? " active" : "") +
+      '" data-person="' + p.id + '" role="tab" aria-selected="' + (p.id === ui.personId ? "true" : "false") + '">' +
+      esc(p.name) + '<span class="st' + (n > 0 ? " done" : "") + '">' + st + "</span></button>";
+  });
+  html += "</div>";
+  html += '<div class="p-nav">' +
+    '<button type="button" class="btn small" data-pnav="-1"' + (idx === 0 ? " disabled" : "") + ">‹ 前の人</button>" +
+    '<span class="p-who">' + esc(person.name) + '</span><span class="p-count">' + (idx + 1) + " / " + staff.length + "人</span>" +
+    '<span class="spacer"></span>' +
+    '<button type="button" class="btn small" data-pnav="1"' + (idx === staff.length - 1 ? " disabled" : "") + ">次の人 ›</button>" +
+    "</div>";
+  personWeekISOs().forEach(function(iso){ html += personDayHTML(person, iso); });
+  box.innerHTML = html;
+}
+function applyPersonRanges(iso, ranges, keepPending){
+  pushUndo();
+  if (!keepPending) delete pendingDirect[pKey(iso, ui.personId)];
+  var e = getEntry(ui.storeId, iso, ui.personId, true);
+  e.req = ranges;
+  if (ranges.length) e.t = "work";
+  else if (e.t === "work") e.t = "none";
+  markDirty();
+  renderPersonEditor();
+  renderWeek();
+}
+function stepPerson(delta){
+  var staff = currentStaff();
+  var idx = -1;
+  staff.forEach(function(p, i){ if (p.id === ui.personId) idx = i; });
+  var next = idx + delta;
+  if (idx < 0 || next < 0 || next >= staff.length) return;
+  ui.personId = staff[next].id;
+  saveUI();
+  renderPersonEditor();
+}
+var personBox = document.getElementById("personEditor");
+personBox.addEventListener("click", function(ev){
+  var chip = ev.target.closest ? ev.target.closest("[data-person]") : null;
+  if (chip){
+    ui.personId = chip.getAttribute("data-person");
+    saveUI();
+    renderPersonEditor();
+    return;
+  }
+  var nav = ev.target.closest ? ev.target.closest("[data-pnav]") : null;
+  if (nav){ stepPerson(Number(nav.getAttribute("data-pnav"))); return; }
+  var btn = ev.target.closest ? ev.target.closest("button[data-act='p-clear']") : null;
+  if (btn){
+    var dayEl = btn.closest(".p-day");
+    var iso = dayEl.getAttribute("data-date");
+    askConfirm("「" + staffNameOf(ui.personId) + "」の " + dateLabel(iso) + " の希望をすべて消しますか。", function(){
+      applyPersonRanges(iso, []);
+    });
+  }
+});
+personBox.addEventListener("change", function(ev){
+  var el = ev.target;
+  if (!el.getAttribute || el.tagName !== "SELECT") return;
+  var dayEl = el.closest(".p-day");
+  if (!dayEl) return;
+  var iso = dayEl.getAttribute("data-date");
+  var role = el.getAttribute("data-role");
+  if (role === "type"){
+    pushUndo();
+    var e = getEntry(ui.storeId, iso, ui.personId, true);
+    e.t = el.value;
+    if (el.value === "off") e.req = [];
+    delete pendingDirect[pKey(iso, ui.personId)];
+    markDirty();
+    renderPersonEditor();
+    renderWeek();
+    return;
+  }
+  if (role === "start" || role === "end"){
+    pendingDirect[pKey(iso, ui.personId)] = readRowRaw(dayEl);
+    applyPersonRanges(iso, readRowRanges(dayEl), true);
+  }
+});
+/* 人単位の帯のタップ／ドラッグ塗布 */
+var pPainting = null;   // {iso, mode:"fill"|"erase", set, lastSlot}
+function pPaintCell(el){
+  if (!pPainting) return;
+  if (el.getAttribute("data-date") !== pPainting.iso) return;
+  var slot = Number(el.getAttribute("data-slot"));
+  var lo = pPainting.lastSlot == null ? slot : Math.min(pPainting.lastSlot, slot);
+  var hi = pPainting.lastSlot == null ? slot : Math.max(pPainting.lastSlot, slot);
+  for (var s = lo; s <= hi; s++){
+    if (pPainting.mode === "fill") pPainting.set[s] = true; else delete pPainting.set[s];
+  }
+  pPainting.lastSlot = slot;
+  var cells = el.parentNode.children;
+  for (var i = 0; i < cells.length; i++){
+    var n = Number(cells[i].getAttribute("data-slot"));
+    if (n >= lo && n <= hi) cells[i].classList.toggle("on-req", pPainting.mode === "fill");
+  }
+}
+personBox.addEventListener("pointerdown", function(ev){
+  var el = ev.target;
+  if (!el.classList || !el.classList.contains("p-cell")) return;
+  if (ev.pointerType !== "mouse" && !ui.paint) return;   // タッチは塗るモードON時のみ
+  var iso = el.getAttribute("data-date");
+  var e = peekEntry(ui.storeId, iso, ui.personId);
+  if (e && e.t === "off") return;   // 休み希望の日は塗らない
+  var set = rangesToSet(e ? e.req : []);
+  var slot = Number(el.getAttribute("data-slot"));
+  pPainting = { iso: iso, mode: set[slot] ? "erase" : "fill", set: set, lastSlot: null };
+  pPaintCell(el);
+  ev.preventDefault();
+});
+document.addEventListener("pointermove", function(ev){
+  if (!pPainting) return;
+  if (ev.cancelable) ev.preventDefault();
+  var el = document.elementFromPoint(ev.clientX, ev.clientY);
+  if (el && el.classList && el.classList.contains("p-cell")) pPaintCell(el);
+}, { passive: false });
+function endPersonPaint(){
+  if (!pPainting) return;
+  var p = pPainting; pPainting = null;
+  var ranges = setToRanges(p.set);
+  var e = peekEntry(ui.storeId, p.iso, ui.personId);
+  var cur = e ? e.req : [];
+  if (!rangesEqual(ranges, cur)) applyPersonRanges(p.iso, ranges);
+  else renderPersonEditor();
+}
+document.addEventListener("pointerup", endPersonPaint);
+document.addEventListener("pointercancel", endPersonPaint);
+/* 日単位／人単位の切替 */
+var reqModeBtns = document.querySelectorAll("#reqModeSeg button");
+for (var rm = 0; rm < reqModeBtns.length; rm++){
+  reqModeBtns[rm].addEventListener("click", function(){
+    var mode = this.getAttribute("data-reqmode");
+    if (ui.reqMode === mode) return;
+    ui.reqMode = mode;
+    saveUI();
+    renderEditors();
+  });
+}
 </script>
 <script>
 "use strict";
