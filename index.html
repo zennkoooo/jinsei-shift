@@ -209,6 +209,7 @@
   .g-head .cell{ height:22px; border-bottom:2px solid var(--line-strong); background:var(--surface-2); border-right-color:transparent; }
   .cell.thick-l{ border-left:2px solid var(--line-strong); }
   .cell .hr{ position:absolute; left:1px; top:2px; font-size:var(--hr-fs,11.5px); color:var(--ink-2); pointer-events:none; }
+  .cell .hr-end{ left:auto; right:1px; }
   .cell.on-req{ background:var(--req-fill); }
   .cell.on-dec{ background:var(--dec-fill); }
   .g-row.off .cell{ background:var(--surface-2); }
@@ -708,7 +709,8 @@ function gridHTML(kind){
   html += '<div class="g-row g-head"><div class="g-name"></div>';
   for (var c = 0; c < SLOT_COUNT; c++){
     html += '<div class="cell' + (c % 6 === 0 && c > 0 ? " thick-l" : "") + '">' +
-      (c % 2 === 0 ? '<span class="hr">' + (START_HOUR + c / 2) + "</span>" : "") + "</div>";
+      (c % 2 === 0 ? '<span class="hr">' + (START_HOUR + c / 2) + "</span>" : "") +
+      (c === SLOT_COUNT - 1 ? '<span class="hr hr-end">' + (START_HOUR + SLOT_COUNT / 2) + "</span>" : "") + "</div>";
   }
   html += "</div>";
   if (!staff.length){
