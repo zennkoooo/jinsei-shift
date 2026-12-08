@@ -107,6 +107,7 @@
   .col-side{ display:flex; flex-direction:column; gap:18px; min-width:0; }
   /* PC：希望と決定を左右2列＋プレビュー列 */
   @media (min-width:1024px){
+    .wrap{ max-width:none; }
     .layout{ grid-template-columns:minmax(0,1fr) 350px; }
     .col-main{ display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:18px; align-items:start; }
     .col-side{ position:sticky; top:12px; }
@@ -180,8 +181,9 @@
     border:1px solid var(--line-strong); border-radius:8px; -webkit-overflow-scrolling:touch;
     --cell-h:34px; --name-w:104px; --name-fs:13.5px; --hr-fs:11.5px;
   }
-  /* マス幅は固定pxにせず、氏名列を除いたコンテナ幅を30等分する（横スクロールなしで全時間帯を表示）。
-     サイズ切替は、行の高さ・氏名列の幅・文字サイズに割り当てる */
+  /* PC（1024px以上）ではマス幅を固定pxにせず、氏名列を除いたコンテナ幅を30等分する（横スクロールなしで全時間帯を表示）。
+     サイズ切替は、行の高さ・氏名列の幅・文字サイズに割り当てる。
+     1024px未満は下のメディアクエリで従来表示（固定幅＋横スクロール）に戻す */
   .grid-scroll[data-size="s"]{ --cell-h:28px; --name-w:88px; --name-fs:12px; --hr-fs:9.5px; }
   .grid-scroll[data-size="l"]{ --cell-h:44px; --name-w:120px; --name-fs:15px; --hr-fs:12.5px; }
   @media (max-width:599px){
@@ -216,6 +218,19 @@
     border-radius:5px; padding:0 4px; white-space:nowrap;
   }
   .empty-note{ padding:16px 10px; color:var(--ink-2); text-align:center; font-size:14px; }
+  /* 1024px未満（スマホ・タブレット）は従来表示に戻す：マス幅はサイズ別の固定px（小19px／中26px／大34px）、
+     氏名列は104px固定で、はみ出す場合は横スクロール。伸縮レイアウトはPC（1024px以上）専用 */
+  @media (max-width:1023px){
+    .grid-scroll{
+      overflow-x:auto;
+      --cell-w:26px; --name-w:104px; --name-fs:13.5px; --hr-fs:11.5px;
+    }
+    .grid-scroll[data-size="s"]{ --cell-w:19px; --cell-h:28px; --name-w:104px; --name-fs:13.5px; --hr-fs:11.5px; }
+    .grid-scroll[data-size="l"]{ --cell-w:34px; --cell-h:44px; --name-w:104px; --name-fs:13.5px; --hr-fs:11.5px; }
+    .grid-scroll[data-size]{ --name-w:104px; }
+    .grid{ width:auto; min-width:calc(var(--name-w) + var(--cell-w)*30); }
+    .cell{ flex:0 0 var(--cell-w); width:var(--cell-w); }
+  }
 
   /* ---------- direct input ---------- */
   .direct{ margin-top:12px; border-top:1px dashed var(--line-strong); padding-top:10px; }
