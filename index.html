@@ -176,32 +176,37 @@
 
   /* ---------- grid editor ---------- */
   .grid-scroll{
-    overflow:auto; max-height:min(58vh,540px);
+    overflow-x:hidden; overflow-y:auto; max-height:min(58vh,540px);
     border:1px solid var(--line-strong); border-radius:8px; -webkit-overflow-scrolling:touch;
-    --cell-w:26px; --cell-h:34px;
+    --cell-h:34px; --name-w:104px; --name-fs:13.5px; --hr-fs:11.5px;
   }
-  .grid-scroll[data-size="s"]{ --cell-w:19px; --cell-h:28px; }
-  .grid-scroll[data-size="l"]{ --cell-w:34px; --cell-h:44px; }
+  /* マス幅は固定pxにせず、氏名列を除いたコンテナ幅を30等分する（横スクロールなしで全時間帯を表示）。
+     サイズ切替は、行の高さ・氏名列の幅・文字サイズに割り当てる */
+  .grid-scroll[data-size="s"]{ --cell-h:28px; --name-w:88px; --name-fs:12px; --hr-fs:9.5px; }
+  .grid-scroll[data-size="l"]{ --cell-h:44px; --name-w:120px; --name-fs:15px; --hr-fs:12.5px; }
+  @media (max-width:599px){
+    .grid-scroll[data-size]{ --name-w:84px; }
+  }
   body.paint-on .grid{ touch-action:none; }
-  .grid{ min-width:calc(var(--name-w) + var(--cell-w)*30); user-select:none; -webkit-user-select:none; touch-action:pan-x pan-y; }
+  .grid{ width:100%; user-select:none; -webkit-user-select:none; touch-action:pan-x pan-y; }
   .g-row{ display:flex; }
   .g-row.g-head{ position:sticky; top:0; z-index:4; background:var(--surface-2); }
   .g-name{
     flex:0 0 var(--name-w); width:var(--name-w); position:sticky; left:0; z-index:2;
     background:var(--surface); border-right:2px solid var(--line-strong); border-bottom:1px solid var(--line);
-    padding:3px 8px; font-size:13.5px; display:flex; align-items:center; gap:5px; min-height:var(--cell-h);
+    padding:3px 8px; font-size:var(--name-fs,13.5px); display:flex; align-items:center; gap:5px; min-height:var(--cell-h);
     white-space:nowrap; overflow:hidden; cursor:pointer;
   }
   .g-row.sel .g-name{ background:var(--accent-soft); font-weight:700; }
   .g-name .num{ color:var(--ink-2); font-size:12px; flex:0 0 18px; }
   .g-head .g-name{ min-height:22px; border-bottom:2px solid var(--line-strong); background:var(--surface-2); z-index:6; cursor:default; }
   .cell{
-    flex:0 0 var(--cell-w); width:var(--cell-w); height:var(--cell-h); position:relative;
+    flex:1 1 0; min-width:0; height:var(--cell-h); position:relative;
     border-right:1px solid var(--line); border-bottom:1px solid var(--line); background:var(--surface);
   }
   .g-head .cell{ height:22px; border-bottom:2px solid var(--line-strong); background:var(--surface-2); border-right-color:transparent; }
   .cell.thick-l{ border-left:2px solid var(--line-strong); }
-  .cell .hr{ position:absolute; left:1px; top:2px; font-size:11.5px; color:var(--ink-2); pointer-events:none; }
+  .cell .hr{ position:absolute; left:1px; top:2px; font-size:var(--hr-fs,11.5px); color:var(--ink-2); pointer-events:none; }
   .cell.on-req{ background:var(--req-fill); }
   .cell.on-dec{ background:var(--dec-fill); }
   .g-row.off .cell{ background:var(--surface-2); }
