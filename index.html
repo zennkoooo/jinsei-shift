@@ -275,6 +275,11 @@
   .req-person-only{ display:none; }
   body[data-reqmode="person"] .req-person-only{ display:block; }
   body[data-reqmode="person"] .req-day-only{ display:none; }
+  /* ---------- 人単位入力（決定） ---------- */
+  .dec-person-only{ display:none; }
+  body[data-decmode="person"] .dec-person-only{ display:block; }
+  body[data-decmode="person"] .dec-day-only{ display:none; }
+  .p-cell.on-dec{ background:var(--dec-fill); }
   .p-staff-list{ display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px; }
   .p-chip{
     border:1px solid var(--line-strong); background:var(--surface); color:var(--ink);
@@ -417,6 +422,7 @@
         </div>
         <p class="sub req-day-only">マスをタップ／ドラッグで塗ります。氏名をタップすると、その人の直接入力が開きます。</p>
         <p class="sub req-person-only">スタッフを選ぶと、その人の7日分（表示中の週）の希望をまとめて入力できます。各日の帯をタップ／ドラッグで塗るか、区間1・区間2の時刻を直接入力してください。</p>
+        <p class="sub limit-note" id="reqLimitNote" style="margin-top:-4px"></p>
         <div id="reqEditor"></div>
         <div id="personEditor" style="display:none"></div>
       </section>
@@ -425,17 +431,23 @@
       <section class="panel panel-dec" aria-label="シフト決定">
         <div class="panel-head">
           <h2>シフト決定</h2>
+          <span class="seg" id="decModeSeg" role="group" aria-label="決定の入力単位">
+            <button type="button" data-decmode="day" class="active">日単位</button><button type="button" data-decmode="person">人単位</button>
+          </span>
           <span class="spacer"></span>
-          <span class="seg-label">マス</span>
-          <span class="seg" data-for="dec" role="group" aria-label="マスの大きさ（決定）">
+          <span class="seg-label dec-day-only">マス</span>
+          <span class="seg dec-day-only" data-for="dec" role="group" aria-label="マスの大きさ（決定）">
             <button type="button" data-size="s">小</button><button type="button" data-size="m" class="active">中</button><button type="button" data-size="l">大</button>
           </span>
           <button type="button" class="btn small undo-btn" disabled>↩ 1つ戻す</button>
-          <button type="button" class="btn small prev-copy-btn" data-kind="dec">前日をコピー</button>
-          <button type="button" class="btn small" id="copyAllBtn">希望を全員分コピー</button>
+          <button type="button" class="btn small prev-copy-btn dec-day-only" data-kind="dec">前日をコピー</button>
+          <button type="button" class="btn small dec-day-only" id="copyAllBtn">希望を全員分コピー</button>
         </div>
-        <p class="sub">希望を見ながら調整してください。コピーした後も自由に直せます。</p>
+        <p class="sub dec-day-only">希望を見ながら調整してください。コピーした後も自由に直せます。</p>
+        <p class="sub dec-person-only">スタッフを選ぶと、その人の7日分（表示中の週）の決定をまとめて入力できます。各日の帯をタップ／ドラッグで塗るか、区間1・区間2の時刻を直接入力してください。各日の「希望をコピー」で、その日の希望を決定に写せます。</p>
+        <p class="sub limit-note" id="decLimitNote" style="margin-top:-4px"></p>
         <div id="decEditor"></div>
+        <div id="decPersonEditor" style="display:none"></div>
       </section>
     </div>
 
@@ -523,8 +535,8 @@
 var SLOT_COUNT = 30;            // 9:00〜24:00 を30分刻み = 30マス
 var START_HOUR = 9;
 var STORE_DEFS = [
-  { id: "izumi",  short: "泉店",    full: "徳島ラーメン人生 泉店" },
-  { id: "vegalo", short: "ベガロ店", full: "徳島ラーメン人生 ベガロ店" }
+  { id: "izumi",  short: "泉店",    full: "徳島ラーメン人生 泉店",    maxHour: 23 },
+  { id: "vegalo", short: "ベガロ店", full: "徳島ラーメン人生 ベガロ店", maxHour: 22 }
 ];
 var DOW = ["日", "月", "火", "水", "木", "金", "土"];
 var LS_STATE = "shiftapp.state.v1";
@@ -552,7 +564,9 @@ var ui = {
   sizeDec: "m",
   selStaff: "",         // 直接入力で選択中のスタッフID
   reqMode: "day",       // 希望の入力単位: day | person
-  personId: ""          // 人単位入力で選択中のスタッフID
+  personId: "",         // 人単位入力（希望）で選択中のスタッフID
+  decMode: "day",       // 決定の入力単位: day | person
+  decPersonId: ""       // 人単位入力（決定）で選択中のスタッフID
 };
 
 /* ---------------- 日付ユーティリティ ---------------- */
@@ -656,6 +670,8 @@ function loadLocal(){
       if (u.selStaff) ui.selStaff = u.selStaff;
       if (u.reqMode === "person" || u.reqMode === "day") ui.reqMode = u.reqMode;
       if (u.personId) ui.personId = u.personId;
+      if (u.decMode === "person" || u.decMode === "day") ui.decMode = u.decMode;
+      if (u.decPersonId) ui.decPersonId = u.decPersonId;
     }
   } catch (e) {}
 }
@@ -745,11 +761,21 @@ function renderWeek(){
 }
 
 /* ---------------- 描画：グリッドエディタ ---------------- */
-function timeOptions(sel){
+/* 店舗別の選択上限：終了時刻として選べる最大の境界インデックス。
+   泉店は23:00（境界28）、ベガロ店は22:00（境界26）まで。完成表の時間軸（9〜24時）は不変。 */
+function maxEndBoundary(){
+  return (storeDef().maxHour - START_HOUR) * 2;
+}
+function timeOptions(sel, isEnd){
+  var limit = isEnd ? maxEndBoundary() : SLOT_COUNT;
   var html = '<option value="">--</option>';
-  for (var b = 0; b <= SLOT_COUNT; b++){
+  for (var b = 0; b <= limit; b++){
     var selected = (sel !== null && sel !== "" && typeof sel !== "undefined" && Number(sel) === b);
     html += '<option value="' + b + '"' + (selected ? " selected" : "") + ">" + slotTime(b) + "</option>";
+  }
+  /* 上限を超えた既存データは消さず、その値だけは選択肢に残して表示を維持する */
+  if (isEnd && sel !== null && sel !== "" && typeof sel !== "undefined" && Number(sel) > limit){
+    html += '<option value="' + Number(sel) + '" selected>' + slotTime(Number(sel)) + "</option>";
   }
   return html;
 }
@@ -830,7 +856,7 @@ function directHTML(kind){
       html += '<span class="d-group"><span class="tag">区間' + (k + 1) + "</span>" +
         '<select data-role="start" data-idx="' + k + '" aria-label="開始時刻">' + timeOptions(r ? r[0] : null) + "</select>" +
         '<span class="tilde">〜</span>' +
-        '<select data-role="end" data-idx="' + k + '" aria-label="終了時刻">' + timeOptions(r ? r[1] : null) + "</select></span>";
+        '<select data-role="end" data-idx="' + k + '" aria-label="終了時刻">' + timeOptions(r ? r[1] : null, true) + "</select></span>";
     }
     if (kind === "dec"){
       html += '<button type="button" class="btn small" data-act="copy-one">希望をコピー</button>';
@@ -852,7 +878,20 @@ function renderEditors(){
   document.getElementById("personEditor").style.display = person ? "" : "none";
   if (person) renderPersonEditor();
   else document.getElementById("reqEditor").innerHTML = gridHTML("req");
-  document.getElementById("decEditor").innerHTML = gridHTML("dec");
+  /* 決定側の日単位／人単位 */
+  var dperson = ui.decMode === "person";
+  document.body.setAttribute("data-decmode", dperson ? "person" : "day");
+  var dModeBtns = document.querySelectorAll("#decModeSeg button");
+  for (var di = 0; di < dModeBtns.length; di++)
+    dModeBtns[di].classList.toggle("active", dModeBtns[di].getAttribute("data-decmode") === ui.decMode);
+  document.getElementById("decEditor").style.display = dperson ? "none" : "";
+  document.getElementById("decPersonEditor").style.display = dperson ? "" : "none";
+  if (dperson) renderDecPersonEditor();
+  else document.getElementById("decEditor").innerHTML = gridHTML("dec");
+  /* 店舗別の選択上限の案内 */
+  var limitText = "この店舗で選択できる時刻は " + slotTime(maxEndBoundary()) + " までです（上限を超える既存の入力はそのまま残ります）。";
+  document.getElementById("reqLimitNote").textContent = limitText;
+  document.getElementById("decLimitNote").textContent = limitText;
 }
 
 /* ---------------- 描画：名簿 ---------------- */
@@ -954,8 +993,10 @@ function paintCell(el){
   /* pointermoveは点サンプルのため、速いドラッグでは間のマスが飛ぶ。前回位置から今回位置までを補間して連続させる */
   var lo = painting.lastSlot == null ? slot : Math.min(painting.lastSlot, slot);
   var hi = painting.lastSlot == null ? slot : Math.max(painting.lastSlot, slot);
+  var maxB = maxEndBoundary();
   for (var s = lo; s <= hi; s++){
-    if (painting.mode === "fill") painting.set[s] = true; else delete painting.set[s];
+    if (painting.mode === "fill"){ if (s < maxB) painting.set[s] = true; }
+    else delete painting.set[s];
   }
   painting.lastSlot = slot;
   var cls = painting.kind === "req" ? "on-req" : "on-dec";
@@ -964,7 +1005,9 @@ function paintCell(el){
     var cs = cells[i].getAttribute ? cells[i].getAttribute("data-slot") : null;
     if (cs === null) continue;
     var n = Number(cs);
-    if (n >= lo && n <= hi) cells[i].classList.toggle(cls, painting.mode === "fill");
+    if (n < lo || n > hi) continue;
+    if (painting.mode === "fill" && n >= maxB) continue;   /* 上限を超えるマスは塗れない（消す操作は可） */
+    cells[i].classList.toggle(cls, painting.mode === "fill");
   }
 }
 function beginPaint(ev){
@@ -979,7 +1022,9 @@ function beginPaint(ev){
   var ranges = e ? (kind === "req" ? e.req : e.dec) : [];
   var set = rangesToSet(ranges);
   var slot = Number(el.getAttribute("data-slot"));
-  painting = { kind: kind, staffId: staffId, mode: set[slot] ? "erase" : "fill", set: set, drag: true, lastSlot: null };
+  var mode = set[slot] ? "erase" : "fill";
+  if (mode === "fill" && slot >= maxEndBoundary()) return;   /* 上限を超えるマスは新たに塗れない */
+  painting = { kind: kind, staffId: staffId, mode: mode, set: set, drag: true, lastSlot: null };
   paintCell(el);
   ev.preventDefault();
 }
@@ -1151,6 +1196,7 @@ function refreshSizeSegs(){
   var segs = document.querySelectorAll(".seg");
   for (var i = 0; i < segs.length; i++){
     var kind = segs[i].getAttribute("data-for");
+    if (!kind) continue;   /* 日単位／人単位の切替セグは対象外 */
     var cur = kind === "req" ? ui.sizeReq : ui.sizeDec;
     var btns = segs[i].querySelectorAll("button");
     for (var j = 0; j < btns.length; j++) btns[j].classList.toggle("active", btns[j].getAttribute("data-size") === cur);
@@ -1161,6 +1207,7 @@ for (var sb2 = 0; sb2 < segBtns.length; sb2++){
   segBtns[sb2].addEventListener("click", function(){
     var seg = this.parentElement;
     var kind = seg.getAttribute("data-for");
+    if (!kind) return;   /* 日単位／人単位の切替セグは専用ハンドラで処理する */
     if (kind === "req") ui.sizeReq = this.getAttribute("data-size");
     else ui.sizeDec = this.getAttribute("data-size");
     saveUI();
@@ -1357,7 +1404,7 @@ function personDayHTML(person, iso){
     html += '<span class="d-group"><span class="tag">区間' + (k + 1) + "</span>" +
       '<select data-role="start" data-idx="' + k + '" aria-label="開始時刻">' + timeOptions(r ? r[0] : null) + "</select>" +
       '<span class="tilde">〜</span>' +
-      '<select data-role="end" data-idx="' + k + '" aria-label="終了時刻">' + timeOptions(r ? r[1] : null) + "</select></span>";
+      '<select data-role="end" data-idx="' + k + '" aria-label="終了時刻">' + timeOptions(r ? r[1] : null, true) + "</select></span>";
   }
   html += "</div></div>";
   return html;
@@ -1463,14 +1510,18 @@ function pPaintCell(el){
   var slot = Number(el.getAttribute("data-slot"));
   var lo = pPainting.lastSlot == null ? slot : Math.min(pPainting.lastSlot, slot);
   var hi = pPainting.lastSlot == null ? slot : Math.max(pPainting.lastSlot, slot);
+  var maxB = maxEndBoundary();
   for (var s = lo; s <= hi; s++){
-    if (pPainting.mode === "fill") pPainting.set[s] = true; else delete pPainting.set[s];
+    if (pPainting.mode === "fill"){ if (s < maxB) pPainting.set[s] = true; }
+    else delete pPainting.set[s];
   }
   pPainting.lastSlot = slot;
   var cells = el.parentNode.children;
   for (var i = 0; i < cells.length; i++){
     var n = Number(cells[i].getAttribute("data-slot"));
-    if (n >= lo && n <= hi) cells[i].classList.toggle("on-req", pPainting.mode === "fill");
+    if (n < lo || n > hi) continue;
+    if (pPainting.mode === "fill" && n >= maxB) continue;
+    cells[i].classList.toggle("on-req", pPainting.mode === "fill");
   }
 }
 personBox.addEventListener("pointerdown", function(ev){
@@ -1482,7 +1533,9 @@ personBox.addEventListener("pointerdown", function(ev){
   if (e && e.t === "off") return;   // 休み希望の日は塗らない
   var set = rangesToSet(e ? e.req : []);
   var slot = Number(el.getAttribute("data-slot"));
-  pPainting = { iso: iso, mode: set[slot] ? "erase" : "fill", set: set, lastSlot: null };
+  var mode = set[slot] ? "erase" : "fill";
+  if (mode === "fill" && slot >= maxEndBoundary()) return;   /* 上限を超えるマスは新たに塗れない */
+  pPainting = { iso: iso, mode: mode, set: set, lastSlot: null };
   pPaintCell(el);
   ev.preventDefault();
 });
@@ -1490,7 +1543,7 @@ document.addEventListener("pointermove", function(ev){
   if (!pPainting) return;
   if (ev.cancelable) ev.preventDefault();
   var el = document.elementFromPoint(ev.clientX, ev.clientY);
-  if (el && el.classList && el.classList.contains("p-cell")) pPaintCell(el);
+  if (el && el.classList && el.classList.contains("p-cell") && el.closest && el.closest("#personEditor")) pPaintCell(el);
 }, { passive: false });
 function endPersonPaint(){
   if (!pPainting) return;
@@ -1510,6 +1563,229 @@ for (var rm = 0; rm < reqModeBtns.length; rm++){
     var mode = this.getAttribute("data-reqmode");
     if (ui.reqMode === mode) return;
     ui.reqMode = mode;
+    saveUI();
+    renderEditors();
+  });
+}
+</script>
+<script>
+"use strict";
+/* ---------------- 人単位入力（決定） ----------------
+   希望側の人単位と同じ操作で、表示中の週の7日分の決定をまとめて入力する。
+   書き込むデータは日単位と同じ entries[store][date][staff] の dec で、
+   日単位表示・完成表（PNG）にもそのまま反映される。 */
+function dpKey(dateISO, staffId){ return ui.storeId + "|" + dateISO + "|decP|" + staffId; }
+function decPersonDoneCount(staffId){
+  var n = 0;
+  personWeekISOs().forEach(function(iso){
+    var e = peekEntry(ui.storeId, iso, staffId);
+    if (e && e.dec && e.dec.length) n++;
+  });
+  return n;
+}
+function decPersonDayHTML(person, iso){
+  var e = peekEntry(ui.storeId, iso, person.id);
+  var ranges = e ? e.dec : [];
+  var set = rangesToSet(ranges);
+  var d = fromISO(iso);
+  var dow = d.getDay();
+  var isToday = iso === toISO(new Date());
+  var html = '<div class="p-day' + (isToday ? " today" : "") + '" data-date="' + iso + '">';
+  html += '<div class="p-day-head">' +
+    '<span class="p-date' + (dow === 6 ? " sat" : dow === 0 ? " sun" : "") + '">' +
+    (d.getMonth() + 1) + "/" + d.getDate() + "（" + DOW[dow] + "）" +
+    (isToday ? ' <span class="today-tag">今日</span>' : "") + "</span>" +
+    '<span class="p-summary">' + esc(rangesSummary("dec", e, ranges)) + "</span>" +
+    '<span class="spacer" style="flex:1"></span>' +
+    '<button type="button" class="btn small" data-act="dp-copy">希望をコピー</button>' +
+    '<button type="button" class="btn small" data-act="dp-clear">クリア</button>' +
+    "</div>";
+  /* 時刻ラベル行 */
+  html += '<div class="p-hours">';
+  for (var c = 0; c < SLOT_COUNT; c++){
+    html += '<span class="p-hour">' + (c % 2 === 0 ? (START_HOUR + c / 2) : "") + "</span>";
+  }
+  html += '<span class="p-hour-end">' + (START_HOUR + SLOT_COUNT / 2) + "</span></div>";
+  /* 30分マスの細い帯 */
+  html += '<div class="p-cells">';
+  for (var c2 = 0; c2 < SLOT_COUNT; c2++){
+    html += '<div class="p-cell' + (c2 % 6 === 0 && c2 > 0 ? " thick-l" : "") + (set[c2] ? " on-dec" : "") +
+      '" data-date="' + iso + '" data-slot="' + c2 + '"></div>';
+  }
+  html += "</div>";
+  /* 時刻の直接入力（区間1・区間2）。終了時刻の選択肢は店舗別の上限まで */
+  var r1 = ranges[0] || null, r2 = ranges[1] || null;
+  var pend = pendingDirect[dpKey(iso, person.id)];
+  if (pend){
+    r1 = (pend[0][0] !== "" || pend[0][1] !== "") ? [pend[0][0], pend[0][1]] : null;
+    r2 = (pend[1][0] !== "" || pend[1][1] !== "") ? [pend[1][0], pend[1][1]] : null;
+  }
+  html += '<div class="p-direct">';
+  for (var k = 0; k < 2; k++){
+    var r = k === 0 ? r1 : r2;
+    html += '<span class="d-group"><span class="tag">区間' + (k + 1) + "</span>" +
+      '<select data-role="start" data-idx="' + k + '" aria-label="開始時刻">' + timeOptions(r ? r[0] : null) + "</select>" +
+      '<span class="tilde">〜</span>' +
+      '<select data-role="end" data-idx="' + k + '" aria-label="終了時刻">' + timeOptions(r ? r[1] : null, true) + "</select></span>";
+  }
+  html += "</div></div>";
+  return html;
+}
+function renderDecPersonEditor(){
+  var box = document.getElementById("decPersonEditor");
+  var staff = currentStaff();
+  if (!staff.length){
+    box.innerHTML = '<div class="empty-note">名簿が空です。「スタッフ名簿」から追加してください。</div>';
+    return;
+  }
+  if (!staff.some(function(p){ return p.id === ui.decPersonId; })) ui.decPersonId = staff[0].id;
+  var idx = 0;
+  staff.forEach(function(p, i){ if (p.id === ui.decPersonId) idx = i; });
+  var person = staff[idx];
+  var html = '<div class="p-staff-list" role="tablist" aria-label="スタッフ選択">';
+  staff.forEach(function(p){
+    var n = decPersonDoneCount(p.id);
+    var st = n === 0 ? "未入力" : n === 7 ? "全日入力済" : n + "/7日 入力済";
+    html += '<button type="button" class="p-chip' + (p.id === ui.decPersonId ? " active" : "") +
+      '" data-dperson="' + p.id + '" role="tab" aria-selected="' + (p.id === ui.decPersonId ? "true" : "false") + '">' +
+      esc(p.name) + '<span class="st' + (n > 0 ? " done" : "") + '">' + st + "</span></button>";
+  });
+  html += "</div>";
+  html += '<div class="p-nav">' +
+    '<button type="button" class="btn small" data-dpnav="-1"' + (idx === 0 ? " disabled" : "") + ">‹ 前の人</button>" +
+    '<span class="p-who">' + esc(person.name) + '</span><span class="p-count">' + (idx + 1) + " / " + staff.length + "人</span>" +
+    '<span class="spacer"></span>' +
+    '<button type="button" class="btn small" data-dpnav="1"' + (idx === staff.length - 1 ? " disabled" : "") + ">次の人 ›</button>" +
+    "</div>";
+  personWeekISOs().forEach(function(iso){ html += decPersonDayHTML(person, iso); });
+  box.innerHTML = html;
+}
+function applyDecRanges(iso, ranges, keepPending){
+  pushUndo();
+  if (!keepPending) delete pendingDirect[dpKey(iso, ui.decPersonId)];
+  var e = getEntry(ui.storeId, iso, ui.decPersonId, true);
+  e.dec = ranges;
+  markDirty();
+  renderDecPersonEditor();
+  renderWeek();
+  drawPreview();
+}
+function stepDecPerson(delta){
+  var staff = currentStaff();
+  var idx = -1;
+  staff.forEach(function(p, i){ if (p.id === ui.decPersonId) idx = i; });
+  var next = idx + delta;
+  if (idx < 0 || next < 0 || next >= staff.length) return;
+  ui.decPersonId = staff[next].id;
+  saveUI();
+  renderDecPersonEditor();
+}
+var decPersonBox = document.getElementById("decPersonEditor");
+decPersonBox.addEventListener("click", function(ev){
+  var chip = ev.target.closest ? ev.target.closest("[data-dperson]") : null;
+  if (chip){
+    ui.decPersonId = chip.getAttribute("data-dperson");
+    saveUI();
+    renderDecPersonEditor();
+    return;
+  }
+  var nav = ev.target.closest ? ev.target.closest("[data-dpnav]") : null;
+  if (nav){ stepDecPerson(Number(nav.getAttribute("data-dpnav"))); return; }
+  var btn = ev.target.closest ? ev.target.closest("button[data-act]") : null;
+  if (!btn) return;
+  var dayEl = btn.closest(".p-day");
+  if (!dayEl) return;
+  var iso = dayEl.getAttribute("data-date");
+  var act = btn.getAttribute("data-act");
+  if (act === "dp-clear"){
+    askConfirm("「" + staffNameOf(ui.decPersonId) + "」の " + dateLabel(iso) + " の決定をすべて消しますか。", function(){
+      applyDecRanges(iso, []);
+    });
+  } else if (act === "dp-copy"){
+    pushUndo();
+    var src = peekEntry(ui.storeId, iso, ui.decPersonId);
+    var dst = getEntry(ui.storeId, iso, ui.decPersonId, true);
+    if (!src || src.t === "off") dst.dec = [];
+    else dst.dec = (src.req || []).map(function(r){ return [r[0], r[1]]; });
+    delete pendingDirect[dpKey(iso, ui.decPersonId)];
+    markDirty();
+    renderDecPersonEditor();
+    renderWeek();
+    drawPreview();
+  }
+});
+decPersonBox.addEventListener("change", function(ev){
+  var el = ev.target;
+  if (!el.getAttribute || el.tagName !== "SELECT") return;
+  var dayEl = el.closest(".p-day");
+  if (!dayEl) return;
+  var iso = dayEl.getAttribute("data-date");
+  var role = el.getAttribute("data-role");
+  if (role === "start" || role === "end"){
+    pendingDirect[dpKey(iso, ui.decPersonId)] = readRowRaw(dayEl);
+    applyDecRanges(iso, readRowRanges(dayEl), true);
+  }
+});
+/* 決定・人単位の帯のタップ／ドラッグ塗布 */
+var dPainting = null;   // {iso, mode:"fill"|"erase", set, lastSlot}
+function dPaintCell(el){
+  if (!dPainting) return;
+  if (el.getAttribute("data-date") !== dPainting.iso) return;
+  var slot = Number(el.getAttribute("data-slot"));
+  var lo = dPainting.lastSlot == null ? slot : Math.min(dPainting.lastSlot, slot);
+  var hi = dPainting.lastSlot == null ? slot : Math.max(dPainting.lastSlot, slot);
+  var maxB = maxEndBoundary();
+  for (var s = lo; s <= hi; s++){
+    if (dPainting.mode === "fill"){ if (s < maxB) dPainting.set[s] = true; }
+    else delete dPainting.set[s];
+  }
+  dPainting.lastSlot = slot;
+  var cells = el.parentNode.children;
+  for (var i = 0; i < cells.length; i++){
+    var n = Number(cells[i].getAttribute("data-slot"));
+    if (n < lo || n > hi) continue;
+    if (dPainting.mode === "fill" && n >= maxB) continue;
+    cells[i].classList.toggle("on-dec", dPainting.mode === "fill");
+  }
+}
+decPersonBox.addEventListener("pointerdown", function(ev){
+  var el = ev.target;
+  if (!el.classList || !el.classList.contains("p-cell")) return;
+  if (ev.pointerType !== "mouse" && !ui.paint) return;   // タッチは塗るモードON時のみ
+  var iso = el.getAttribute("data-date");
+  var e = peekEntry(ui.storeId, iso, ui.decPersonId);
+  var set = rangesToSet(e ? e.dec : []);
+  var slot = Number(el.getAttribute("data-slot"));
+  var mode = set[slot] ? "erase" : "fill";
+  if (mode === "fill" && slot >= maxEndBoundary()) return;   /* 上限を超えるマスは新たに塗れない */
+  dPainting = { iso: iso, mode: mode, set: set, lastSlot: null };
+  dPaintCell(el);
+  ev.preventDefault();
+});
+document.addEventListener("pointermove", function(ev){
+  if (!dPainting) return;
+  if (ev.cancelable) ev.preventDefault();
+  var el = document.elementFromPoint(ev.clientX, ev.clientY);
+  if (el && el.classList && el.classList.contains("p-cell") && el.closest && el.closest("#decPersonEditor")) dPaintCell(el);
+}, { passive: false });
+function endDecPaint(){
+  if (!dPainting) return;
+  var p = dPainting; dPainting = null;
+  var ranges = setToRanges(p.set);
+  var e = peekEntry(ui.storeId, p.iso, ui.decPersonId);
+  var cur = e ? e.dec : [];
+  if (!rangesEqual(ranges, cur)) applyDecRanges(p.iso, ranges);
+  else renderDecPersonEditor();
+}
+document.addEventListener("pointerup", endDecPaint);
+document.addEventListener("pointercancel", endDecPaint);
+/* 決定の日単位／人単位の切替 */
+var decModeBtns = document.querySelectorAll("#decModeSeg button");
+for (var dm = 0; dm < decModeBtns.length; dm++){
+  decModeBtns[dm].addEventListener("click", function(){
+    var mode = this.getAttribute("data-decmode");
+    if (ui.decMode === mode) return;
+    ui.decMode = mode;
     saveUI();
     renderEditors();
   });
